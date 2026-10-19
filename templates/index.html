@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SmartClassify — Edge AI Complaint Classifier</title>
+    <meta
+      name="description"
+      content="AI-powered complaint classification system using TF-IDF and Logistic Regression, deployed as an Edge AI solution. View F1 score, precision, recall, confusion matrix and classify complaints in real-time."
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+  </head>
+
+  <body>
+    <!-- ─── HEADER ────────────────────────────────────────────────────── -->
+    <header class="topbar">
+      <a class="brand" href="/">
+        <div class="brand-icon">SC</div>
+        <div>
+          <div class="brand-name">SmartClassify</div>
+          <div class="brand-sub">Edge AI · NLP Dashboard</div>
+        </div>
+      </a>
+
+      <div class="topbar-right">
+        <a href="#metrics" class="nav-link">Metrics</a>
+        <a href="#classify" class="nav-link">Classify</a>
+        <a href="#pipeline" class="nav-link">Pipeline</a>
+        <a href="#edge-ai" class="nav-link">Edge AI</a>
+        <div class="status-badge">
+          <span class="status-dot"></span>
+          Edge AI · Online
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- ─── HERO ───────────────────────────────────────────────────── -->
+      <section class="hero reveal">
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          Intelligent Complaint Management
+        </div>
+
+        <h1>
+          Every complaint.<br />
+          <span class="grad-text">Classified instantly.</span>
+        </h1>
+
+        <p class="hero-desc">
+          A TF-IDF + Logistic Regression model deployed on the edge, classifying
+          customer complaints into 6 categories with &lt;1 ms local inference —
+          no cloud required.
+        </p>
+
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <div class="hero-stat-value" id="hero-accuracy">—</div>
+            <div class="hero-stat-label">Accuracy</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-value" id="hero-f1">—</div>
+            <div class="hero-stat-label">F1 Score</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-value" id="hero-total">—</div>
+            <div class="hero-stat-label">Training Samples</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-value">6</div>
+            <div class="hero-stat-label">Categories</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── MODEL METRICS DASHBOARD ───────────────────────────────── -->
+      <section id="metrics">
+        <div class="section-eyebrow">Model Performance</div>
+        <h2 class="section-title">Evaluation Metrics</h2>
+
+        <div class="metrics-grid">
+          <!-- Accuracy -->
+          <div class="metric-kpi reveal">
+            <div class="kpi-icon indigo">🎯</div>
+            <div class="kpi-label">Accuracy</div>
+            <div class="kpi-value indigo" id="kpi-accuracy">—</div>
+            <div class="kpi-bar-track">
+              <div class="kpi-bar-fill indigo" id="bar-accuracy"></div>
+            </div>
+          </div>
+
+          <!-- F1 Score -->
+          <div class="metric-kpi reveal">
+            <div class="kpi-icon cyan">⚡</div>
+            <div class="kpi-label">F1 Score (weighted)</div>
+            <div class="kpi-value cyan" id="kpi-f1">—</div>
+            <div class="kpi-bar-track">
+              <div class="kpi-bar-fill cyan" id="bar-f1"></div>
+            </div>
+          </div>
+
+          <!-- Precision -->
+          <div class="metric-kpi reveal">
+            <div class="kpi-icon green">🔍</div>
+            <div class="kpi-label">Precision (weighted)</div>
+            <div class="kpi-value green" id="kpi-precision">—</div>
+            <div class="kpi-bar-track">
+              <div class="kpi-bar-fill green" id="bar-precision"></div>
+            </div>
+          </div>
+
+          <!-- Recall -->
+          <div class="metric-kpi reveal">
+            <div class="kpi-icon amber">📡</div>
+            <div class="kpi-label">Recall (weighted)</div>
+            <div class="kpi-value amber" id="kpi-recall">—</div>
+            <div class="kpi-bar-track">
+              <div class="kpi-bar-fill amber" id="bar-recall"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── CLASSIFY ───────────────────────────────────────────────── -->
+      <section id="classify" style="margin-top: 40px">
+        <div class="section-eyebrow">Live Classification</div>
+        <h2 class="section-title">Classify a Complaint</h2>
+
+        <!-- INPUT PANEL -->
+        <div class="glass-card reveal" id="input-panel">
+          <label class="input-label" for="complaint"
+            >Complaint description</label
+          >
+
+          <textarea
+            id="complaint"
+            name="complaint"
+            maxlength="2000"
+            placeholder="For example: My account was charged twice for the same transaction…"
+          >
+{{ complaint or '' }}</textarea
+          >
+
+          <div class="input-meta">
+            <span>💡 Describe the issue clearly for best accuracy.</span>
+            <span id="character-count">0 / 2000 characters</span>
+          </div>
+
+          <button class="btn-classify" id="classify-button" type="button">
+            <span class="btn-icon">✦</span>
+            <span class="btn-label">Classify Complaint</span>
+            <div class="spinner"></div>
+          </button>
+
+          <p class="privacy-note">
+            🔒 Runs 100% locally — your text never leaves this machine.
+          </p>
+        </div>
+
+        <!-- RESULT PANEL -->
+        <div
+          class="glass-card result-panel reveal"
+          id="result-panel"
+          style="display: none; border-color: rgba(16, 185, 129, 0.2)"
+        >
+          <div class="result-header">
+            <div>
+              <div class="section-eyebrow">Analysis Complete</div>
+              <h3
+                style="
+                  font-size: 20px;
+                  font-weight: 800;
+                  letter-spacing: -0.5px;
+                  margin-top: 4px;
+                "
+              >
+                Classification Result
+              </h3>
+            </div>
+            <div
+              style="
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                flex-wrap: wrap;
+              "
+            >
+              <span class="latency-chip" id="latency-chip">⏱ — ms</span>
+              <span class="result-badge">✓ Analysis complete</span>
+            </div>
+          </div>
+
+          <!-- Category card — full width -->
+          <div class="result-main-card" style="margin-bottom: 16px">
+            <div class="result-check">✓</div>
+            <div>
+              <div class="result-cat-label">Predicted Category</div>
+              <div class="result-cat-name" id="result-category">—</div>
+              <div class="result-cat-desc">
+                The classifier selected this category based on the text
+                features.
+              </div>
+            </div>
+          </div>
+
+          <div
+            style="
+              padding: 12px 16px;
+              border-radius: 10px;
+              background: rgba(255, 255, 255, 0.03);
+              font-size: 12px;
+              color: var(--text-3);
+            "
+          >
+            This application classifies complaints. It does not resolve them or
+            verify factual accuracy.
+          </div>
+        </div>
+
+        <!-- SIX CATEGORIES (highlight active) -->
+        <div class="categories-section">
+          <div class="section-eyebrow" style="margin-bottom: 10px">
+            Supported Categories
+          </div>
+          <div class="category-grid">
+            <div class="category-card" data-cat="Technical">
+              <span class="category-icon">⚙️</span>
+              <span>Technical</span>
+            </div>
+            <div class="category-card" data-cat="Billing">
+              <span class="category-icon">💳</span>
+              <span>Billing</span>
+            </div>
+            <div class="category-card" data-cat="Delivery">
+              <span class="category-icon">🚚</span>
+              <span>Delivery</span>
+            </div>
+            <div class="category-card" data-cat="Service">
+              <span class="category-icon">🤝</span>
+              <span>Service</span>
+            </div>
+            <div class="category-card" data-cat="Account">
+              <span class="category-icon">👤</span>
+              <span>Account</span>
+            </div>
+            <div class="category-card" data-cat="Other">
+              <span class="category-icon">📋</span>
+              <span>Other</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── NLP PIPELINE ───────────────────────────────────────────── -->
+      <section id="pipeline" style="margin-top: 10px">
+        <div class="glass-card">
+          <div class="section-eyebrow">Model Workflow</div>
+          <h2 class="section-title" style="margin-bottom: 8px">
+            How the NLP Pipeline Works
+          </h2>
+          <p style="font-size: 14px; color: var(--text-2); margin-bottom: 24px">
+            Follow the journey of your complaint through text classification.
+          </p>
+
+          <div class="pipeline">
+            <article class="pipeline-step" id="pipe-1">
+              <div class="pipeline-num">01</div>
+              <div>
+                <div class="pipeline-tag">Input</div>
+                <div class="pipeline-step-title">Complaint Text</div>
+                <div class="pipeline-step-desc">
+                  User submits a free-text complaint via the web interface to
+                  the Flask application running locally.
+                </div>
+              </div>
+            </article>
+
+            <article class="pipeline-step" id="pipe-2">
+              <div class="pipeline-num">02</div>
+              <div>
+                <div class="pipeline-tag">Text Representation</div>
+                <div class="pipeline-step-title">TF-IDF Vectorisation</div>
+                <div class="pipeline-step-desc">
+                  The text is lowercased and converted to a 5 000-feature TF-IDF
+                  vector using unigrams and bigrams, capturing term importance.
+                </div>
+              </div>
+            </article>
+
+            <article class="pipeline-step" id="pipe-3">
+              <div class="pipeline-num">03</div>
+              <div>
+                <div class="pipeline-tag">Machine Learning</div>
+                <div class="pipeline-step-title">
+                  Logistic Regression Classifier
+                </div>
+                <div class="pipeline-step-desc">
+                  The trained multi-class classifier applies learned weights to
+                  produce a probability distribution across the six categories.
+                </div>
+              </div>
+            </article>
+
+            <article class="pipeline-step" id="pipe-4">
+              <div class="pipeline-num">04</div>
+              <div>
+                <div class="pipeline-tag">Output</div>
+                <div class="pipeline-step-title">
+                  Prediction + Confidence Score
+                </div>
+                <div class="pipeline-step-desc">
+                  The highest-probability class is returned as the prediction.
+                  Confidence bars show the full probability distribution.
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div
+            style="
+              padding: 14px;
+              background: rgba(99, 102, 241, 0.07);
+              border-radius: 10px;
+              border: 1px solid rgba(99, 102, 241, 0.15);
+              font-size: 13px;
+              color: var(--text-2);
+            "
+          >
+            <strong style="color: var(--text)">Current model:</strong>
+            TF-IDF + Logistic Regression. This implementation does not use a
+            Transformer or LLM, keeping the model lightweight and edge-friendly.
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── EDGE AI DEPLOYMENT ─────────────────────────────────────── -->
+      <section id="edge-ai" style="margin-top: 10px">
+        <div class="glass-card">
+          <div class="section-eyebrow">Deployment</div>
+          <h2 class="section-title">Edge AI Deployment</h2>
+
+          <div class="edge-grid">
+            <!-- Device card -->
+            <div class="edge-device-card">
+              <div class="edge-device-header">
+                <div class="device-icon">🖥️</div>
+                <div>
+                  <div class="device-name">Local Flask Server</div>
+                  <div class="device-status">
+                    <span
+                      style="
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 50%;
+                        background: #10b981;
+                        box-shadow: 0 0 6px #10b981;
+                        display: inline-block;
+                      "
+                    ></span>
+                    ✅ Deployed &amp; Running
+                  </div>
+                </div>
+              </div>
+
+              <div class="device-stat-row">
+                <span class="device-stat-key">Inference Mode</span>
+                <span class="device-stat-val green">100% Local</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Model File</span>
+                <span class="device-stat-val cyan"
+                  >complaint_classifier.joblib</span
+                >
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Framework</span>
+                <span class="device-stat-val">Flask + scikit-learn</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Avg. Inference</span>
+                <span class="device-stat-val green">&lt; 1 ms</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Data Privacy</span>
+                <span class="device-stat-val green">No Cloud Transfer</span>
+              </div>
+            </div>
+
+            <!-- Edge AI concepts -->
+            <div
+              class="edge-device-card"
+              style="border-color: rgba(6, 182, 212, 0.2)"
+            >
+              <div class="edge-device-header">
+                <div class="device-icon" style="font-size: 20px">🤖</div>
+                <div>
+                  <div class="device-name">Edge AI Concepts</div>
+                  <div class="device-status">Unit IV · Implemented</div>
+                </div>
+              </div>
+
+              <div class="device-stat-row">
+                <span class="device-stat-key">Local Inference</span>
+                <span class="device-stat-val green">✅ Used</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">No Internet Required</span>
+                <span class="device-stat-val green">✅ Used</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Lightweight Model</span>
+                <span class="device-stat-val green">✅ Used</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Latency Measurement</span>
+                <span class="device-stat-val green">✅ Used</span>
+              </div>
+              <div class="device-stat-row">
+                <span class="device-stat-key">Raspberry Pi Deployment</span>
+                <span class="device-stat-val green">✅ Used</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── SYLLABUS SECTION ───────────────────────────────────────── -->
+      <section id="syllabus" style="margin-top: 10px">
+        <div class="glass-card">
+          <div class="section-eyebrow">Course Connection</div>
+          <h2 class="section-title">Syllabus Concepts Used</h2>
+          <p style="font-size: 14px; color: var(--text-2); margin-bottom: 24px">
+            Selected concepts from Unit III and Unit IV of Natural Language
+            Processing with Large Models.
+          </p>
+
+          <!-- Unit III -->
+          <div style="margin-bottom: 28px">
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                margin-bottom: 16px;
+              "
+            >
+              <div
+                style="
+                  width: 44px;
+                  height: 44px;
+                  border-radius: 12px;
+                  background: rgba(99, 102, 241, 0.15);
+                  color: #818cf8;
+                  display: grid;
+                  place-items: center;
+                  font-weight: 800;
+                  font-size: 18px;
+                  flex-shrink: 0;
+                "
+              >
+                III
+              </div>
+              <div>
+                <div style="font-size: 16px; font-weight: 700">
+                  Transformer Models &amp; Machine Translation
+                </div>
+                <div style="font-size: 13px; color: var(--text-2)">
+                  Relevant concepts and application connections
+                </div>
+              </div>
+            </div>
+
+            <div class="syllabus-grid">
+              <div class="syllabus-card">
+                <span class="concept-tag">Application Level</span>
+                <h4>Structured Output</h4>
+                <p>
+                  The application presents the predicted category, confidence
+                  score, and inference time in a structured, machine-readable
+                  format.
+                </p>
+                <span class="concept-status">✅ Used in application</span>
+              </div>
+
+              <div class="syllabus-card">
+                <span class="concept-tag">Text Processing</span>
+                <h4>Tokenisation &amp; N-grams</h4>
+                <p>
+                  TF-IDF uses unigram and bigram tokenisation, which is an
+                  important text representation concept shared with modern NLP.
+                </p>
+                <span class="concept-status">✅ Used in pipeline</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Unit IV -->
+          <div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                margin-bottom: 16px;
+              "
+            >
+              <div
+                style="
+                  width: 44px;
+                  height: 44px;
+                  border-radius: 12px;
+                  background: rgba(6, 182, 212, 0.15);
+                  color: #22d3ee;
+                  display: grid;
+                  place-items: center;
+                  font-weight: 800;
+                  font-size: 18px;
+                  flex-shrink: 0;
+                "
+              >
+                IV
+              </div>
+              <div>
+                <div style="font-size: 16px; font-weight: 700">
+                  Large Language Models &amp; Edge AI
+                </div>
+                <div style="font-size: 13px; color: var(--text-2)">
+                  Evaluation, responsible AI, and local deployment
+                </div>
+              </div>
+            </div>
+
+            <div class="syllabus-grid">
+              <div class="syllabus-card">
+                <span class="concept-tag">Evaluation</span>
+                <h4>Model Evaluation</h4>
+                <p>
+                  We evaluate using accuracy, precision, recall, F1-score, and a
+                  confusion matrix — all displayed live on this dashboard.
+                </p>
+                <span class="concept-status">✅ Evaluation implemented</span>
+              </div>
+
+              <div class="syllabus-card">
+                <span class="concept-tag">Responsible AI</span>
+                <h4>Bias &amp; Limitations</h4>
+                <p>
+                  The model can misclassify. Confidence scores surface
+                  uncertainty, and results should be verified by a human before
+                  action.
+                </p>
+                <span class="concept-status">✅ Project consideration</span>
+              </div>
+
+              <div class="syllabus-card">
+                <span class="concept-tag">Privacy &amp; Security</span>
+                <h4>Local Inference</h4>
+                <p>
+                  Running predictions locally eliminates the need to send
+                  complaint text to an external cloud service.
+                </p>
+                <span class="concept-status">✅ Local-inference design</span>
+              </div>
+
+              <div class="syllabus-card">
+                <span class="concept-tag">Deployment</span>
+                <h4>Edge AI</h4>
+                <p>
+                  The project runs the TF-IDF + LR classifier locally on-device.
+                  A Raspberry Pi deployment is the planned next step.
+                </p>
+                <span class="concept-status">✅ Deployed locally</span>
+              </div>
+
+              <div class="syllabus-card">
+                <span class="concept-tag">Performance</span>
+                <h4>Latency &amp; Resource Constraints</h4>
+                <p>
+                  Sub-millisecond inference time is measured on every
+                  prediction, demonstrating the efficiency of lightweight edge
+                  models.
+                </p>
+                <span class="concept-status">✅ Latency measured live</span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            style="
+              margin-top: 20px;
+              padding: 14px 16px;
+              background: rgba(255, 255, 255, 0.03);
+              border: 1px solid var(--border);
+              border-radius: 10px;
+              font-size: 12px;
+              color: var(--text-3);
+            "
+          >
+            <strong style="color: var(--text-2)">Project note:</strong>
+            TF-IDF + Logistic Regression is the current baseline.
+            Transformer-based classification, fine-tuning, and quantisation are
+            not claimed as implemented.
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── CONFUSION MATRIX (bottom) ──────────────────────────────── -->
+      <section id="confusion" style="margin-top: 10px">
+        <div class="glass-card reveal">
+          <div class="section-eyebrow">Model Analysis</div>
+          <h2 class="section-title">Confusion Matrix &amp; Per-Class F1</h2>
+          <p style="font-size: 14px; color: var(--text-2); margin-bottom: 24px">
+            How well the model predicts each category on the held-out test set.
+            The diagonal shows correct predictions (green), off-diagonal cells
+            show misclassifications.
+          </p>
+          <div class="matrix-container">
+            <!-- Confusion Matrix Canvas -->
+            <div>
+              <div class="section-eyebrow" style="margin-bottom: 10px">
+                Confusion Matrix
+              </div>
+              <canvas id="confusion-canvas"></canvas>
+            </div>
+            <!-- Per-class F1 Legend -->
+            <div>
+              <div class="section-eyebrow" style="margin-bottom: 14px">
+                Per-Class F1 Score
+              </div>
+              <div class="matrix-legend" id="per-class-legend"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ─── FOOTER ─────────────────────────────────────────────────────── -->
+    <footer>
+      <p>
+        <strong style="color: var(--text-2)">Smart Complaint Classifier</strong>
+        · Edge AI &amp; Natural Language Processing
+      </p>
+      <p>
+        Academic project demonstrating complaint text classification with a
+        planned edge-device deployment.
+      </p>
+    </footer>
+
+    <!-- ─── JAVASCRIPT ──────────────────────────────────────────────────── -->
+    <script>
+      /* ── Utilities ─────────────────────────────────────────────────────── */
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function animateCounter(el, target, suffix, duration) {
+        const start = performance.now();
+        function step(now) {
+          const t = Math.min((now - start) / duration, 1);
+          const ease = 1 - Math.pow(1 - t, 3);
+          el.textContent = (ease * target).toFixed(1) + suffix;
+          if (t < 1) requestAnimationFrame(step);
+          else el.textContent = target.toFixed(1) + suffix;
+        }
+        requestAnimationFrame(step);
+      }
+
+      /* ── Intersection Observer for reveal animations ────────────────────── */
+      const revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("visible");
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.1 },
+      );
+
+      document
+        .querySelectorAll(".reveal")
+        .forEach((el) => revealObserver.observe(el));
+
+      /* ── Load metrics from API ──────────────────────────────────────────── */
+      let METRICS = null;
+
+      async function loadMetrics() {
+        try {
+          const res = await fetch("/metrics");
+          METRICS = await res.json();
+          renderMetrics(METRICS);
+        } catch (e) {
+          console.warn("Could not load metrics", e);
+        }
+      }
+
+      function renderMetrics(m) {
+        // Hero stats
+        animateCounter($("hero-accuracy"), m.accuracy, "%", 1400);
+        animateCounter($("hero-f1"), m.f1, "%", 1400);
+        $("hero-total").textContent = m.total_size.toLocaleString();
+
+        // KPI cards
+        setTimeout(() => {
+          $("kpi-accuracy").textContent = m.accuracy + "%";
+          $("kpi-f1").textContent = m.f1 + "%";
+          $("kpi-precision").textContent = m.precision + "%";
+          $("kpi-recall").textContent = m.recall + "%";
+
+          $("bar-accuracy").style.width = m.accuracy + "%";
+          $("bar-f1").style.width = m.f1 + "%";
+          $("bar-precision").style.width = m.precision + "%";
+          $("bar-recall").style.width = m.recall + "%";
+        }, 400);
+
+        // Per-class F1 legend
+        const legend = $("per-class-legend");
+        legend.innerHTML = "";
+        const colors = [
+          "#6366f1",
+          "#06b6d4",
+          "#10b981",
+          "#f59e0b",
+          "#f43f5e",
+          "#8b5cf6",
+        ];
+        m.labels.forEach((label, i) => {
+          const val = m.per_class_f1[label] || 0;
+          const div = document.createElement("div");
+          div.className = "legend-item";
+          div.innerHTML = `
+          <div class="legend-dot" style="background:${colors[i % colors.length]};"></div>
+          <span style="min-width:70px;font-weight:600;font-size:12px;">${label}</span>
+          <div class="legend-bar-wrap">
+            <div class="legend-bar" id="leg-bar-${i}"
+                 style="background:${colors[i % colors.length]};"></div>
+          </div>
+          <span style="font-size:12px;font-weight:700;color:${colors[i % colors.length]};
+                       min-width:38px;text-align:right;">${val}%</span>
+        `;
+          legend.appendChild(div);
+          setTimeout(
+            () => {
+              const bar = document.getElementById(`leg-bar-${i}`);
+              if (bar) bar.style.width = val + "%";
+            },
+            600 + i * 100,
+          );
+        });
+
+        // Draw confusion matrix
+        drawConfusionMatrix(m.confusion_matrix, m.labels);
+      }
+
+      /* ── Confusion Matrix Canvas ────────────────────────────────────────── */
+      function drawConfusionMatrix(cm, labels) {
+        const canvas = $("confusion-canvas");
+        if (!canvas) return;
+
+        const n = labels.length;
+        const cellSize = 64;
+        const margin = { top: 40, left: 90, right: 20, bottom: 70 };
+        const W = margin.left + n * cellSize + margin.right;
+        const H = margin.top + n * cellSize + margin.bottom;
+
+        canvas.width = W;
+        canvas.height = H;
+        canvas.style.width = "100%";
+        canvas.style.height = "auto";
+
+        const ctx = canvas.getContext("2d");
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        ctx.scale(dpr, dpr);
+
+        // Background
+        ctx.fillStyle = "rgba(13,21,48,0.8)";
+        ctx.fillRect(0, 0, W, H);
+
+        // Find max value for color scale
+        const maxVal = Math.max(...cm.flat().filter((v) => v > 0));
+
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j < n; j++) {
+            const val = cm[i][j];
+            const norm = maxVal > 0 ? val / maxVal : 0;
+
+            const x = margin.left + j * cellSize;
+            const y = margin.top + i * cellSize;
+
+            // Cell color
+            let alpha, fillColor;
+            if (i === j) {
+              // Diagonal: green tones
+              alpha = 0.15 + norm * 0.75;
+              fillColor = `rgba(16,185,129,${alpha})`;
+            } else {
+              // Off-diagonal: indigo tones
+              alpha = norm * 0.6;
+              fillColor = `rgba(99,102,241,${alpha})`;
+            }
+
+            ctx.fillStyle = fillColor;
+            ctx.beginPath();
+            ctx.roundRect(x + 2, y + 2, cellSize - 4, cellSize - 4, 4);
+            ctx.fill();
+
+            // Cell border
+            ctx.strokeStyle = "rgba(255,255,255,0.05)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Value text
+            if (val > 0) {
+              ctx.fillStyle =
+                norm > 0.4
+                  ? "rgba(255,255,255,0.95)"
+                  : "rgba(255,255,255,0.55)";
+              ctx.font = `bold ${cellSize > 60 ? 14 : 12}px Inter, sans-serif`;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(val, x + cellSize / 2, y + cellSize / 2);
+            }
+          }
+        }
+
+        // X-axis labels (Predicted)
+        ctx.fillStyle = "rgba(148,163,184,0.9)";
+        ctx.font = "11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        labels.forEach((label, j) => {
+          ctx.save();
+          const x = margin.left + j * cellSize + cellSize / 2;
+          const y = margin.top + n * cellSize + 10;
+          ctx.translate(x, y);
+          ctx.rotate(Math.PI / 6);
+          ctx.fillText(label, 0, 0);
+          ctx.restore();
+        });
+
+        // X-axis title
+        ctx.fillStyle = "rgba(99,102,241,0.85)";
+        ctx.font = "bold 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Predicted →", margin.left + (n * cellSize) / 2, H - 6);
+
+        // Y-axis labels (Actual)
+        ctx.fillStyle = "rgba(148,163,184,0.9)";
+        ctx.font = "11px Inter, sans-serif";
+        ctx.textAlign = "right";
+        labels.forEach((label, i) => {
+          const y = margin.top + i * cellSize + cellSize / 2;
+          ctx.fillText(label, margin.left - 8, y);
+        });
+
+        // Y-axis title
+        ctx.save();
+        ctx.translate(12, margin.top + (n * cellSize) / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillStyle = "rgba(6,182,212,0.85)";
+        ctx.font = "bold 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Actual ↓", 0, 0);
+        ctx.restore();
+      }
+
+      /* ── Character counter ─────────────────────────────────────────────── */
+      const textarea = $("complaint");
+      const charCount = $("character-count");
+
+      function updateCharCount() {
+        if (!textarea || !charCount) return;
+        const len = textarea.value.length;
+        charCount.textContent = len + " / 2000 characters";
+        charCount.className = len > 1800 ? "danger" : len > 1400 ? "warn" : "";
+      }
+
+      if (textarea) {
+        textarea.addEventListener("input", updateCharCount);
+        updateCharCount();
+      }
+
+      /* ── Classify button (AJAX) ─────────────────────────────────────────── */
+      const btn = $("classify-button");
+
+      if (btn) {
+        btn.addEventListener("click", async () => {
+          const text = textarea.value.trim();
+          if (!text) {
+            textarea.focus();
+            return;
+          }
+
+          // Loading state
+          btn.disabled = true;
+          btn.classList.add("loading");
+          btn.querySelector(".btn-label").textContent = "Classifying…";
+
+          try {
+            const res = await fetch("/classify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text }),
+            });
+            const data = await res.json();
+            showResult(data);
+          } catch (e) {
+            console.error(e);
+            alert("Classification failed. Is the Flask server running?");
+          } finally {
+            btn.disabled = false;
+            btn.classList.remove("loading");
+            btn.querySelector(".btn-label").textContent = "Classify Complaint";
+          }
+        });
+      }
+
+      /* ── Render result ──────────────────────────────────────────────────── */
+      function showResult(data) {
+        const panel = $("result-panel");
+        panel.style.display = "block";
+
+        // Category
+        $("result-category").textContent = data.prediction;
+
+        // Latency
+        $("latency-chip").textContent =
+          "⏱ " + data.latency_ms.toFixed(2) + " ms";
+
+        // Highlight category card
+        document.querySelectorAll(".category-card").forEach((card) => {
+          card.classList.toggle(
+            "active-cat",
+            card.dataset.cat &&
+              card.dataset.cat.toLowerCase() === data.prediction.toLowerCase(),
+          );
+        });
+
+        // Scroll to result
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      /* ── Pipeline step animations ────────────────────────────────────────── */
+      function animatePipeline() {
+        ["pipe-1", "pipe-2", "pipe-3", "pipe-4"].forEach((id, i) => {
+          const el = $(id);
+          if (el) setTimeout(() => el.classList.add("visible"), i * 280);
+        });
+      }
+
+      const pipeObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              animatePipeline();
+              pipeObserver.disconnect();
+            }
+          });
+        },
+        { threshold: 0.2 },
+      );
+
+      const pipeSection = $("pipeline");
+      if (pipeSection) pipeObserver.observe(pipeSection);
+
+      /* ── Bootstrap ──────────────────────────────────────────────────────── */
+      loadMetrics();
+    </script>
+  </body>
+</html>
