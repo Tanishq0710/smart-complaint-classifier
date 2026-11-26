@@ -1,0 +1,6 @@
+# Extra dependencies for the complaint management extension
+# Install inside the existing venv:
+#   pip install -r complaint_mgmt/requirements_ext.txt
+
+streamlit>=1.35.0
+vaderSentiment>=3.3.2
